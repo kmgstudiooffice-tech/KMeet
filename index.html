@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KMeet</title>
+    <meta name="description" content="シンプルで使いやすいアカウントなし、無料でビデオチャットがP2Pで簡単に">
+    <!-- PeerJS CDN -->
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+
+    <!-- Font Awesome (for icons) CDN -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <style>
+        /* CSS Reset & Basic Styles */
+        :root {
+            --bg-color: #1a1a1a;
+            --primary-color: #252525;
+            --secondary-color: #3b3b3b;
+            --text-color: #f0f0f0;
+            --accent-color: #0e83fd;
+            --red-color: #e74c3c;
+            --green-color: #2ecc71;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* --- Screens --- */
+        .screen {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 20px;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            transition: opacity 0.5s ease-in-out;
+        }
+
+        .hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* Loading Screen */
+        #loading-screen h1 {
+            font-size: 2rem;
+            margin-bottom: 20px;
+        }
+
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.2);
+            border-left-color: var(--accent-color);
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        /* Entry Screen */
+        #entry-screen .container {
+            background-color: var(--primary-color);
+            padding: 40px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        #entry-screen h1 {
+            margin-bottom: 10px;
+        }
+
+        #entry-screen p {
+            margin-bottom: 30px;
+            color: #aaa;
+        }
+
+        .copy-link-button {
+            background-color: var(--accent-color);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            font-size: 1rem;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background-color 0.3s, transform 0.2s;
+        }
+
+        .copy-link-button:hover {
+            background-color: #0b6cce;
+            transform: translateY(-2px);
+        }
+
+        .copy-link-button:active {
+            transform: translateY(0);
+        }
+
+        #copy-feedback {
+            margin-top: 15px;
+            color: var(--green-color);
+            font-weight: bold;
+            height: 20px;
+        }
+
+
+        /* Chat Screen */
+        #chat-screen {
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        #video-grid {
+            flex-grow: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 16px;
+            padding: 16px;
+            width: 100%;
+            flex-wrap: wrap;
+            /* 参加者が増えた場合にも対応 */
+        }
+
+        .video-container {
+            position: relative;
+            background-color: #000;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+            transition: all 0.3s ease;
+        }
+
+        .video-container video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1);
+            /* 鏡写しにする */
+        }
+
+        /* 1人の時 */
+        #video-grid:has(> .video-container:nth-child(1):last-child) .video-container {
+            max-width: 80%;
+            max-height: 80%;
+        }
+
+        /* 2人の時 */
+        #video-grid:has(> .video-container:nth-child(2):last-child) .video-container {
+            width: calc(50% - 32px);
+            max-width: 800px;
+            aspect-ratio: 16 / 9;
+        }
+
+        #video-grid:has(> .video-container:nth-child(2):last-child) #my-video-container {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 20%;
+            max-width: 240px;
+            height: auto;
+            aspect-ratio: 16/9;
+            z-index: 100;
+            border: 2px solid var(--accent-color);
+        }
+
+
+        /* Controls Bar */
+        #controls {
+            background-color: var(--primary-color);
+            padding: 15px 30px;
+            border-radius: 15px;
+            margin-bottom: 20px;
+            display: flex;
+            gap: 20px;
+            box-shadow: 0 -5px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        .control-button {
+            background-color: var(--secondary-color);
+            color: var(--text-color);
+            border: none;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            font-size: 1.2rem;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: background-color 0.3s, transform 0.2s;
+        }
+
+        .control-button:hover {
+            background-color: #555;
+        }
+
+        .control-button.active {
+            background-color: var(--green-color);
+        }
+
+        .control-button.hang-up {
+            background-color: var(--red-color);
+        }
+
+        .control-button.hang-up:hover {
+            background-color: #c0392b;
+        }
+
+        /* レスポンシブ対応 */
+        @media (max-width: 768px) {
+            #video-grid:has(> .video-container:nth-child(2):last-child) {
+                flex-direction: column;
+            }
+
+            #video-grid:has(> .video-container:nth-child(2):last-child) .video-container {
+                width: 90%;
+            }
+
+            #video-grid:has(> .video-container:nth-child(2):last-child) #my-video-container {
+                width: 30%;
+                max-width: 150px;
+            }
+
+            #controls {
+                padding: 10px 20px;
+                gap: 15px;
+            }
+
+            .control-button {
+                width: 45px;
+                height: 45px;
+                font-size: 1rem;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- 1. ローディング画面 -->
+    <div id="loading-screen" class="screen">
+        <h1>Peer Meet</h1>
+        <div class="spinner"></div>
+        <p style="margin-top: 15px;">接続準備中...</p>
+    </div>
+
+    <!-- 2. 招待リンク作成画面 -->
+    <div id="entry-screen" class="screen hidden">
+        <div class="container">
+            <h1>ミーティングの準備ができました</h1>
+            <p>下のボタンをクリックして招待リンクをコピーし、相手に送ってください。</p>
+            <button id="copy-link-btn" class="copy-link-button">
+                <i class="fa-solid fa-copy"></i> 招待リンクをコピー
+            </button>
+            <div id="copy-feedback"></div>
+        </div>
+    </div>
+
+    <!-- 3. ビデオチャット画面 -->
+    <div id="chat-screen" class="screen hidden">
+        <div id="video-grid">
+            <!-- ビデオはここに動的に追加されます -->
+        </div>
+
+        <div id="controls">
+            <button id="mic-btn" class="control-button active" title="ミュート">
+                <i class="fa-solid fa-microphone"></i>
+            </button>
+            <button id="video-btn" class="control-button active" title="カメラをオフ">
+                <i class="fa-solid fa-video"></i>
+            </button>
+            <button id="hang-up-btn" class="control-button hang-up" title="通話を終了">
+                <i class="fa-solid fa-phone-slash"></i>
+            </button>
+        </div>
+    </div>
+
+
+    <script>
+        const loadingScreen = document.getElementById('loading-screen');
+        const entryScreen = document.getElementById('entry-screen');
+        const chatScreen = document.getElementById('chat-screen');
+
+        const videoGrid = document.getElementById('video-grid');
+        const copyLinkBtn = document.getElementById('copy-link-btn');
+        const copyFeedback = document.getElementById('copy-feedback');
+
+        const micBtn = document.getElementById('mic-btn');
+        const videoBtn = document.getElementById('video-btn');
+        const hangUpBtn = document.getElementById('hang-up-btn');
+
+        let peer;
+        let myStream;
+        let currentCall;
+
+        // 初期化処理
+        async function init() {
+            try {
+                myStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                addVideoStream('my-video', myStream, true); // 自分のビデオをミュートで追加
+
+                peer = new Peer(); // Peerオブジェクトを生成
+
+                peer.on('open', (id) => {
+                    // PeerJSサーバーに接続できたら
+                    loadingScreen.classList.add('hidden');
+                    const urlParams = new URLSearchParams(window.location.search);
+                    const callToId = urlParams.get('callto');
+
+                    if (callToId) {
+                        // 招待リンクからアクセスした場合
+                        callUser(callToId);
+                    } else {
+                        // 自分でルームを作成した場合
+                        entryScreen.classList.remove('hidden');
+                        const inviteLink = `${window.location.origin}${window.location.pathname}?callto=${id}`;
+                        copyLinkBtn.addEventListener('click', () => {
+                            navigator.clipboard.writeText(inviteLink);
+                            copyFeedback.textContent = 'コピーしました！';
+                            setTimeout(() => copyFeedback.textContent = '', 2000);
+                        });
+                    }
+                });
+
+                peer.on('call', (call) => {
+                    // 他のピアから着信があった場合
+                    currentCall = call;
+                    entryScreen.classList.add('hidden');
+                    chatScreen.classList.remove('hidden');
+
+                    // 自分のストリームを相手に送る
+                    call.answer(myStream);
+
+                    call.on('stream', (remoteStream) => {
+                        if (!document.getElementById('remote-video')) {
+                            addVideoStream('remote-video', remoteStream);
+                        }
+                    });
+
+                    call.on('close', endCall);
+                });
+
+            } catch (err) {
+                console.error('Failed to get local stream', err);
+                alert('カメラまたはマイクへのアクセスに失敗しました。アクセスを許可してください。');
+            }
+        }
+
+        // ビデオ要素を画面に追加する関数
+        function addVideoStream(id, stream, isMuted = false) {
+            const container = document.createElement('div');
+            container.classList.add('video-container');
+            container.id = `${id}-container`;
+
+            const video = document.createElement('video');
+            video.id = id;
+            video.srcObject = stream;
+            video.autoplay = true;
+            video.playsInline = true;
+            video.muted = isMuted;
+
+            container.appendChild(video);
+            videoGrid.appendChild(container);
+        }
+
+        // 指定したピアに通話を発信する関数
+        function callUser(peerId) {
+            const call = peer.call(peerId, myStream);
+            currentCall = call;
+
+            loadingScreen.classList.add('hidden');
+            chatScreen.classList.remove('hidden');
+
+            call.on('stream', (remoteStream) => {
+                if (!document.getElementById('remote-video')) {
+                    addVideoStream('remote-video', remoteStream);
+                }
+            });
+
+            call.on('close', endCall);
+        }
+
+        // 通話を終了する関数
+        function endCall() {
+            if (currentCall) {
+                currentCall.close();
+            }
+            // 相手のビデオを削除
+            const remoteVideoContainer = document.getElementById('remote-video-container');
+            if (remoteVideoContainer) {
+                remoteVideoContainer.remove();
+            }
+            // UIを初期画面に戻す (リロードが一番手軽)
+            window.location.href = window.location.origin + window.location.pathname;
+        }
+
+        // --- コントロールボタンのイベントリスナー ---
+        micBtn.addEventListener('click', () => {
+            const enabled = myStream.getAudioTracks()[0].enabled;
+            myStream.getAudioTracks()[0].enabled = !enabled;
+            micBtn.classList.toggle('active', !enabled);
+            micBtn.querySelector('i').className = !enabled ? 'fa-solid fa-microphone' : 'fa-solid fa-microphone-slash';
+            micBtn.title = !enabled ? 'ミュート' : 'ミュート解除';
+        });
+
+        videoBtn.addEventListener('click', () => {
+            const enabled = myStream.getVideoTracks()[0].enabled;
+            myStream.getVideoTracks()[0].enabled = !enabled;
+            videoBtn.classList.toggle('active', !enabled);
+            videoBtn.querySelector('i').className = !enabled ? 'fa-solid fa-video' : 'fa-solid fa-video-slash';
+            videoBtn.title = !enabled ? 'カメラをオフ' : 'カメラをオン';
+        });
+
+        hangUpBtn.addEventListener('click', endCall);
+
+        // --- 初期化実行 ---
+        init();
+
+    </script>
+</body>
+
+</html>
